@@ -1,21 +1,23 @@
-# Ember Mug 2 (PCBA-1000077) — Charging lockout and firmware recovery
+# How I got my Ember Mug 2 past 6%
 
-Our 14 oz Sandstone Ember Mug 2 paired with a phone but stopped at 6% battery and cycled **yellow → green → red** on the coaster. A replacement battery and repeated factory resets left the symptoms unchanged.
+My 14 oz Sandstone Ember Mug 2 paired with my phone just fine. But every time I put it on the coaster, the LED looped through **yellow → green → red** and the battery would get to 6% and stop.
 
-**Recovery result.** The owner paired the mug with the Ember app on a Pixel 10, charged it to **100%** and used it for coffee. The previous 6% ceiling did not recur during that charge.
+I factory reset it more times than I care to admit. Then I put in a brand-new battery. **Same 6%.**
 
-We reproduced the LED sequence in firmware 406 by changing one field in an emulated flash journal. The application recovered from external flash matched the installed application byte for byte.
+I ended up pulling a copy of the Ember application off a little flash chip on the board, running it in an emulator, and rebuilding the firmware around it. I got the mug back to **100%** and had my coffee. I didn’t change a single byte of Ember’s application.
 
-The experiment identifies the software branch that produces the colors. What originally set the journal value, why the app reported 6%, and whether the rebuilt mug can charge safely remain open questions.
+I figured out how to make firmware 406 play those three colors on demand. I still don’t know why the app landed on exactly 6%, or how my mug got into that state in the first place.
 
-[Emulation method and limitations](EMULATION.md) · [12-run results](emulation-runs.csv)
+[How I ran the emulator](EMULATION.md) · [Results from all 12 boots](emulation-runs.csv)
 
 > [!WARNING]
-> This is a case study of one board. A full erase destroys the original internal flash and user configuration. Keep the lithium-ion pack at J1 disconnected during programming and initial bring-up. We could not verify the factory calibration, the charge-sense resistor, the pack’s permitted charge current or physical charge termination. Successful pairing and a supervised first charge cannot establish safe operation.
+> I did this on one board (`PCBA-1000077`). A full erase wipes the original internal flash and user configuration. Keep the lithium-ion pack at J1 disconnected during programming and initial bring-up. I couldn’t verify the factory calibration, the charge-sense resistor, the pack’s permitted charge current, or when the charger actually cut off. Seeing 100% in the app doesn’t tell me whether it’s safe to charge.
 
-## The evidence in external flash
+## What I found on U7
 
-We compared two independent 1 MiB dumps of the Macronix flash at U7, retained a read-only backup and analyzed a working copy. The ten-byte header and valid Cortex-M0 vector table gave us a way to extract the application without decompression or decryption.
+The Nordic chip was read-protected, but the board also had a separate Macronix SPI flash chip labeled U7. I dumped all 1 MiB twice, checked that the two dumps matched, and set one aside as a read-only backup.
+
+Ten bytes into my working copy, I found a valid Cortex-M0 vector table. The first four bytes of the header told me exactly how much to pull out. All 104,720 bytes of the application were sitting there in the clear, uncompressed.
 
 | U7 offset, inclusive | Finding |
 | --- | --- |
@@ -25,17 +27,19 @@ We compared two independent 1 MiB dumps of the Macronix flash at U7, retained a 
 | `0x020000–0x020065` | Six records. Each starts with one length byte, followed by 8, 24, 24, 8, 8 or 24 bytes respectively. |
 | `0x020066–0x0FFFFF` | All bytes read `FF`. |
 
-All three long records ended in `01 71 00 EE`. We interpreted the two fields as 369 and 238. Placing 238 in the upper halfword and 369 in the lower gives the **candidate internal word `0x00EE0171`**. The original processor was read-protected, so we could not independently read that word from internal flash before erasing it.
+The part that caught my eye was at the end of the three longer records. All three ended in the same four bytes, `01 71 00 EE`.
 
-## Reproducing the fault offline
+I read those as two numbers, 369 and 238. Putting 238 in the upper 16 bits and 369 in the lower 16 gave me **`0x00EE0171`** to try in the internal flash journal. That’s my reconstruction from U7. Read protection meant I couldn’t check it against the original journal before the erase.
 
-### From reset to the charger routine
+## Could I get the same three colors without rebooting the mug?
 
-We used Capstone to trace Thumb instructions and Python with Unicorn to execute them in Cortex-M0 mode. We loaded a Nordic MBR and S110 stack below `0x18000`, placed the unchanged Ember application at `0x18000` and started from the reset vector. Each run used fresh RAM, simulated hardware events and a selected journal word. We held simulated P0.30 high to exercise the suspected coaster-present path.
+### Running the firmware on my computer
 
-The test harness supplied clock, interrupt, ADC, flash and bus behavior. It shortened delays and handled a store to address zero separately. Those choices let us test control flow. The emulator did not reproduce a physical charger, battery, radio or wall-clock timing.
+I used Capstone to follow the Thumb instructions and Python with Unicorn to run them in Cortex-M0 mode. I put the Nordic MBR and S110 stack below `0x18000`, loaded the original Ember application at `0x18000`, and started at the reset vector. For each boot I gave it fresh RAM and a journal word to try. I held simulated P0.30 high because I suspected that’s how the mug knew it was on the coaster.
 
-| Checkpoint | What we traced |
+I simulated clocks, interrupts, ADC readings, flash operations, and bus responses. I also shortened delays and handled one write to address zero separately. That let me follow the decisions the firmware made. I couldn’t use this setup to measure real timing or test the charger, battery, or radio.
+
+| Checkpoint | What I traced |
 | --- | --- |
 | `0x23B20` and `0x23B66` | Application entry and main-loop visits |
 | `0x2F7A4` | Reads the journal through the pointer at `0x20003408`. Treats an erased word as zero. |
@@ -44,9 +48,9 @@ The test harness supplied clock, interrupt, ADC, flash and bus behavior. It shor
 | `0x1ADF0` | LED requests, identified by the color table pointers |
 | `0x1BCA0` | SMBus destination, register and requested 16-bit word |
 
-### Isolating the two fields
+### What happens if I split the two numbers up?
 
-The most useful comparison was between **238 alone** and **369 alone**. We kept the model byte at `0xCD` and held the simulated inputs constant. The table shows the first charger decision in each run.
+I tried **369 by itself**, then **238 by itself**. I kept the model byte at `0xCD` and left the other inputs alone. Here’s what the firmware asked the charger to do on the first call in each test.
 
 | Journal word | Upper | Lower | Voltage register `0x15` | Current register `0x14` | LED sequence |
 | --- | ---: | ---: | --- | --- | --- |
@@ -56,30 +60,32 @@ The most useful comparison was between **238 alone** and **369 alone**. We kept 
 | `0x00EE0000` | 238 | 0 | Skipped | Skipped | Yellow → green → red |
 | `0x00EE0171` | 238 | 369 | Skipped | Skipped | Yellow → green → red |
 
-For the erased word, the reader returned zero. The emulated flash word remained erased.
+With 369 alone, the voltage request changed. With 238 alone, I got all three colors and both requests disappeared. A blank journal behaved just like zero because that’s what the reader returned for `0xFFFFFFFF`. The flash itself stayed blank.
 
-We then fixed the lower field at 369 and tested every upper value from 235 through 241. **236, 237, 238, 239 and 240** triggered the sequence. Both 235 and 241 allowed the normal requests. The three LED calls used `0x316F8`, `0x316F0` and `0x316F4` in that order.
+I left 369 in the lower half and tried every upper value from 235 through 241. The surprising part was that **241 worked again**. Only **236, 237, 238, 239, and 240** triggered the sequence in that range. At both 235 and 241 I saw the usual voltage and current requests. The three LED calls pointed to `0x316F8`, `0x316F0`, and `0x316F4`, in that order.
 
-Across all 12 boots, the application entered `main()` once per run and reached the loop checkpoint 48 times per run. We deliberately stopped there. The first journal word remained unchanged. The sequence can therefore occur without the MCU rebooting. The traces do not rule out unrelated resets on the physical board.
+I counted how often the firmware entered `main()`. In all 12 boots it entered once, then kept coming back around the main loop. I stopped each run after 48 visits. The first journal word never changed. So yes, the firmware can play that sequence without rebooting. I can’t rule out a separate reset issue on the physical board.
 
-### What “lockout” means here
+### What I mean by “lockout”
 
-The firmware sent setup words `0x3920` to register `0x12` and `0x0834` to register `0x3F` in both cases. The fault branch skipped the later voltage and current requests. **A skipped write does not prove that an already-running charger stopped.** A separate temperature-monitoring path calls `0x1BCF8` to request explicit inhibition with `0x3921` in register `0x12`.
+I saw the same two setup writes every time, `0x3920` to register `0x12` and `0x0834` to `0x3F`. On the three-color branch the firmware skipped the voltage and current requests that usually came next.
 
-The voltage logic caps both cases at 8.192 V at 20°C. At 25°C, blank history selects 8.288 V and a lower field of 369 selects 8.192 V. The 96 mV difference applies to the warmer branch when the upper field permits the write.
+**I couldn’t tell from those missing writes whether current actually stopped flowing.** I did find a separate temperature check that calls `0x1BCF8` and explicitly asks the charger to stop by writing `0x3921` to `0x12`.
 
-### Two startup observations
+Temperature also mattered when I tested the lower field. At 20°C, both a blank journal and a lower field of 369 gave me 8.192 V. At 25°C, I got 8.288 V with a blank journal and 8.192 V with 369. That 96 mV difference only showed up on the warmer branch when the upper field allowed the write.
 
-- **Watchdog initialization.** At `0x18380`, the instruction `strb r6, [r4]` attempted to store zero at address zero. The emulator skipped that instruction under those conditions with flash writes disabled. On this board, the debugger showed that execution continued without a HardFault or a change to flash. The precise SDK revision and C function name are unconfirmed.
-- **U7 telemetry.** All 12 simulated boots emitted `D8 02 00 00`, a [64 KiB block erase request](https://www.macronix.com/Lists/DataSheet/Attachments/8978/MX25V8035F%2C%202.5V%2C%208Mb%2C%20v1.1.pdf#page=17) covering the U7 log area beginning at `0x020000`. We recorded the request without changing the dump. Whether the physical flash completed an erase during startup remains unknown.
+### Two things I ran into during startup
 
-## Recovery on the physical board
+- **A write to address zero.** During watchdog setup at `0x18380`, `strb r6, [r4]` tried to store zero at address zero. I had the emulator skip that instruction under those conditions with flash writes disabled. When I checked on my board with the debugger, execution continued without a HardFault or any change to flash. I couldn’t pin down the SDK revision or the original C function name.
+- **The mug tried to erase the logs.** On all 12 simulated boots I saw `D8 02 00 00`, a [64 KiB block erase request](https://www.macronix.com/Lists/DataSheet/Attachments/8978/MX25V8035F%2C%202.5V%2C%208Mb%2C%20v1.1.pdf#page=17) covering the U7 log area beginning at `0x020000`. I logged the command and left my dump alone. I don’t know whether the chip on my board actually completed that erase.
 
-The attempted Bluetooth query for selector `0x1B` returned ATT `0x03` (Write Not Permitted). That response alone does not establish why the request failed. We found no verified Bluetooth command to clear the journal.
+## Getting my mug running again
 
-The nRF51822’s original `RBPCONF` setting blocked a full internal backup. Restoring debug access on this unit involved a destructive erase. We rebuilt the surrounding firmware from the recovered application and a compatible Nordic stack. We did not recover the original factory bootloader, all provisioning fields or a verified factory update path.
+Before I erased anything, I tried to read the journal over Bluetooth. My request for selector `0x1B` came back with ATT `0x03` (Write Not Permitted). That didn’t tell me why the write failed, and I couldn’t confirm that any Bluetooth command would clear the journal.
 
-### Initial 256 KiB flash image
+When I hooked up the J-Link, `RBPCONF` blocked me from backing up the nRF51822. Getting debug access meant erasing the chip. I had the Ember application from U7, so I rebuilt the image around it with a compatible Nordic stack. I never recovered the original factory bootloader or all the provisioning data, and I couldn’t verify whether factory updates would still work.
+
+### What I put in the 256 KiB flash image
 
 | Internal address, inclusive | Contents before first boot |
 | --- | --- |
@@ -92,22 +98,24 @@ The nRF51822’s original `RBPCONF` setting blocked a full internal backup. Rest
 | `0x33400–0x34BFF` | Configuration area. Only the page at `0x34400` contained initial data. |
 | `0x34C00–0x3FFFF` | Erased |
 
-These ranges describe the initial image. The application wrote other data pages after startup. The user information configuration registers (UICR) occupy a separate address space.
+This is how the image looked before the first boot. The application wrote to other data pages once it started. User information configuration registers (UICR) have their own address space.
 
-### Restoring the Sandstone model
+### Why was my mug white in the app?
 
-With the mug-body ribbon disconnected we saw an I²C device at `0x48` fail to respond. After reconnecting the ribbon, the mug paired and the app showed a white model. The erased model byte selected the default identity `0x02`.
+With the ribbon to the mug body disconnected, I couldn’t get a response from the I²C device at `0x48`. I reconnected the ribbon, got the mug paired, and saw a white mug in the app. **Mine is Sandstone.**
 
-A pre-recovery Bluetooth advertisement recorded `0xCD`. We tested that identity in RAM first. The permanent update changed one byte of the aligned UICR word at `0x100010D0`. The byte at `0x100010D2` went from `FF` to `CD`. The other 255 UICR bytes and all 256 KiB of internal flash matched immediately before and after this separate identity update.
+The erase had wiped the model byte, so the firmware fell back to `0x02`. That byte also picks the charging profile.
+
+Luckily I’d saved a Bluetooth advertisement from before the erase. It showed `0xCD` for the model. I tried that value in RAM first, then changed one byte in the aligned UICR word at `0x100010D0`. I compared dumps from immediately before and after that update. Only `0x100010D2` changed, from `FF` to `CD`. The other 255 UICR bytes and all 256 KiB of internal flash matched.
 
 | Identity | Firmware profile | Initial current word at 25°C | Assuming 10 mΩ | Assuming 20 mΩ | Voltage with blank history |
 | --- | ---: | --- | ---: | ---: | ---: |
 | Default `0x02` | 2400 | `0x0480` | 1.152 A | 0.576 A | 8.288 V |
 | Sandstone `0xCD` | 3050 | `0x0600` | 1.536 A | 0.768 A | 8.288 V |
 
-The profile numbers are internal values. The currents are calculated setpoints using the [BQ24725A register definitions](https://www.ti.com/lit/ds/symlink/bq24725a.pdf#page=23). The actual sense resistance, hardware limits and current into the pack remain unmeasured.
+2400 and 3050 are the profile numbers I saw in the firmware. I calculated the current targets using the [BQ24725A register definitions](https://www.ti.com/lit/ds/symlink/bq24725a.pdf#page=23). I included both columns because I haven’t measured the sense resistance, the hardware limits, or the actual current going into my pack.
 
-## Hardware reference
+## My board and parts
 
 | Component | Identification |
 | --- | --- |
@@ -120,9 +128,11 @@ The profile numbers are internal values. The currents are calculated setpoints u
 | Replacement pack | Cameron Sino CS-EMB200SL, 2S1P, 7.4 V nominal, 3,500 mAh, 25.90 Wh |
 | Debugger | SEGGER J-Link EDU Mini and Adafruit SWD breakout |
 
-### Firmware-derived pinout and verified SWD connections
+### How I hooked up the J-Link
 
-We compared firmware configuration with the [Nordic QFN48 pinout](https://docs-be.nordicsemi.com/bundle/nRF51-Series/raw/resource/enus/nRF51822_PS_v3.4.pdf?save_local=true#page=12) and [nRF51 register definitions](https://docs-be.nordicsemi.com/bundle/nRF51-Series/raw/resource/enus/nRF51_RM_v2.1.pdf). We did not continuity-test every board net.
+I powered the board from a separate bench supply. On the SWD breakout I connected the board’s 3V4 pad to VTref, GND to GND, SWDIO to SWIO, and SWCLK to CLK.
+
+I checked the firmware settings against the [Nordic QFN48 pinout](https://docs-be.nordicsemi.com/bundle/nRF51-Series/raw/resource/enus/nRF51822_PS_v3.4.pdf?save_local=true#page=12) and [nRF51 register definitions](https://docs-be.nordicsemi.com/bundle/nRF51-Series/raw/resource/enus/nRF51_RM_v2.1.pdf). I verified SWD with the debugger, but I haven’t checked continuity on every signal.
 
 | Signal | GPIO or function | QFN48 pin | Evidence |
 | --- | --- | ---: | --- |
@@ -134,21 +144,21 @@ We compared firmware configuration with the [Nordic QFN48 pinout](https://docs-b
 | SWDIO | SWDIO / nRESET | 23 | Verified through the debugger |
 | SWCLK | SWDCLK | 24 | Verified through the debugger |
 
-The bus descriptor at `0x30CA4` selects TWI1 at `0x40004000`. The frequency word `0x01980000` at `0x30C9C` selects 100 kHz. The SWD breakout used the board’s labeled 3V4 pad for VTref, GND for ground, SWDIO for SWIO and SWCLK for CLK. The board had its own bench supply.
+The bus descriptor at `0x30CA4` selects TWI1 at `0x40004000`. The frequency word `0x01980000` at `0x30C9C` selects 100 kHz.
 
-## What we verified
+## Did it actually charge?
 
-- [x] The application extracted from U7 matched the recovered internal application byte for byte.
-- [x] After reset, the board advertised as **Ember Ceramic Mug** with manufacturer bytes `C1 03 CD`. RAM held profile 3050.
-- [x] At the last battery-disconnected bench check, the live pointer selected `0x31C00` and the entire 1 KiB page still read `FF`.
-- [x] The owner paired the recovered mug with the Ember app on a Pixel 10.
-- [x] The owner confirmed that the mug charged to **100%** and worked for coffee.
+Before I put everything back together, I checked that the application in internal flash matched the copy from U7 byte for byte. After a reset my mug advertised as **Ember Ceramic Mug** with manufacturer bytes `C1 03 CD`, and I could see profile 3050 in RAM.
 
-The 8% reading came from an earlier test. The later full charge confirms that this unit charged past 6%. We did not independently measure usable capacity, cell balance, charge termination or long-term thermal behavior. The original cause and meaning of the stored value 238 remain unresolved.
+The last time I checked the journal on the bench, I still had the battery disconnected. The journal pointer held `0x31C00`, and every byte on that 1 KiB page was still `FF`.
 
-## File integrity
+Seeing **8%** in the app was a big deal after staring at 6% through two battery packs. But the real test was whether it would keep going. I paired the mug with the Ember app on my Pixel 10, charged it all the way to **100%**, and finally got to drink my coffee out of it again.
 
-These SHA-256 digests identify the inputs. This documentation package contains no firmware binaries, raw dumps, Bluetooth addresses or serial numbers.
+That’s as far as I tested it. I haven’t measured usable capacity, cell balance, charge termination, or long-term thermal behavior. I also still don’t know what put 238 in those records or whether it counts battery cycles.
+
+## Checksums
+
+I’m including the SHA-256 hashes so you can compare your own files. I’ve left the firmware, raw dumps, Bluetooth addresses, and serial numbers out of the repo.
 
 | Input | SHA-256 |
 | --- | --- |

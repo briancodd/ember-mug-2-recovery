@@ -1,12 +1,18 @@
-## Offline emulation of the Ember Mug 2 charging fault
+# How I reproduced the yellow → green → red loop
 
-**Firmware 406 can produce the yellow → green → red sequence without rebooting.** In an emulated boot, changing just the upper 16 bits of one journal entry was enough to trigger the sequence and skip the usual charger voltage and current requests. The application then returned to its main loop.
+I wanted to know if my mug was rebooting every time the colors repeated. Could firmware 406 play all three colors, skip the usual charge requests, and go right back to its main loop?
 
-### Reconstructing the test case
+**It could.** I got it to do that by changing just the upper 16 bits of one journal entry in the emulator.
 
-Three records in the external U7 dump ended in `01 71 00 EE`. We interpreted those bytes as two fields, 369 and 238. Placing 238 in the upper half and 369 in the lower half gives the candidate internal word `0x00EE0171`. Read protection prevented us from reading the original internal journal before recovery. The experiment tests whether that reconstruction explains the symptoms.
+## Where I got the test values
 
-We used Python and Unicorn 2.1.4 to execute the recovered ARM Thumb instructions in Cortex-M0 mode. Capstone helped identify the routines to trace. Every run started from a fresh memory image.
+Three records in my U7 dump ended in `01 71 00 EE`. I split those bytes into two numbers, 369 and 238. With 238 in the upper half and 369 in the lower half, I had a word to try at the start of the journal, `0x00EE0171`.
+
+I couldn’t read the original journal because the nRF51822 was read-protected. The best I could do was put that word into a fresh copy of the image and see if I got the same symptoms.
+
+## How I set up each boot
+
+I used Capstone to find the routines I wanted to watch, then ran the recovered Thumb code in Cortex-M0 mode with Python and Unicorn 2.1.4. I started each run with a fresh image.
 
 | Emulated region | Initial contents |
 | --- | --- |
@@ -16,13 +22,19 @@ We used Python and Unicorn 2.1.4 to execute the recovered ARM Thumb instructions
 | `0x20000000–0x20003FFF` | 16 KiB of RAM prefilled with `0xA5` before startup |
 | `0x100010D2` | Model byte `0xCD` or erased `0xFF` for the fallback test |
 
-We loaded the stack pointer and reset vector from addresses zero and four. The original factory bootloader was absent. The harness supplied clock events, timers, interrupt delivery, flash completion events, synthetic ADC samples and bus responses. It held P0.30 high to exercise the suspected coaster-present path. It also shortened delays. Loop counts describe execution progress, not elapsed time.
+I loaded the stack pointer from address zero and the reset vector from address four. I didn’t have the factory bootloader. My Python code supplied clock events, timers, interrupts, flash completion events, ADC samples, and bus responses. I held P0.30 high to simulate what I think is the coaster signal.
 
-An early run stopped at `0x18380` on a byte store to address zero. The harness skipped that instruction when the target and data were zero and the flash controller was in read-only mode. In a separate debugger test on the board, the instruction completed without a HardFault or a change to flash. We left the application binary intact.
+I shortened the delays so I could get through the tests faster. That’s why I counted trips through the main loop instead of timing the LED flashes.
 
-### Separating the two journal fields
+### The first snag was a write to address zero
 
-We traced the first call to the charger routine at `0x1CB64`. The table shows raw words passed to the SMBus helper at `0x1BCA0` for the charger at address `0x09`. A dash means the firmware made no request to that register during the call.
+One of my early runs stopped at `0x18380`. The firmware was trying to write a zero byte to address zero. I checked that instruction on my board with the debugger. It ran without a HardFault and the flash contents stayed the same.
+
+I let the emulator skip that one instruction only when the address and value were both zero and the flash controller was in read-only mode. I left the application binary alone.
+
+## Trying each half of the journal word on its own
+
+For my first comparison I kept the model at `0xCD`. I followed the first call to `0x1CB64` and logged the raw words it passed to the SMBus helper at `0x1BCA0` for charger address `0x09`. A dash means I saw no request to that register during the call.
 
 | Journal word | What changed | Voltage `0x15` | Current `0x14` | Three-color sequence |
 | --- | --- | --- | --- | --- |
@@ -32,19 +44,38 @@ We traced the first call to the charger routine at `0x1CB64`. The table shows ra
 | `0x00EE0000` | Upper field 238 only | — | — | Yes |
 | `0x00EE0171` | Both fields from telemetry | — | — | Yes |
 
-With the lower field fixed at 369, we tested every upper value from 235 through 241. **236, 237, 238, 239 and 240** triggered the sequence. Both adjacent values, 235 and 241, permitted the normal requests. The LED routine received the color table addresses `0x316F8`, `0x316F0` and `0x316F4` in that order.
+369 by itself changed the voltage request. With 238 by itself, I got the colors and lost both requests. So I left 369 in the lower half and walked the upper half from 235 through 241.
 
-All 12 runs entered `main()` at `0x23B20` once and reached the loop checkpoint at `0x23B66` 48 times, our stopping condition. The first journal word stayed unchanged. The code region matched its initial bytes after every run.
+At 235 I saw both writes. At **236, 237, 238, 239, and 240**, the LED routine got `0x316F8`, `0x316F0`, and `0x316F4` in order, and the writes disappeared. At **241** both writes came back.
 
-### What the emulator could and could not establish
+## How I checked for reboots
 
-- **Charger behavior.** Both paths sent setup words to registers `0x12` and `0x3F`. Skipping `0x15` and `0x14` does not establish that physical current fell to zero. The [TI charger datasheet](https://www.ti.com/lit/ds/symlink/bq24725a.pdf#page=23) describes charge inhibition separately.
-- **Model selection.** With erased history, the fallback identity selected profile 2400 and requested `0x0480`. The original `0xCD` identity selected profile 3050 and requested `0x0600`. Both requested `0x2060` for voltage.
-- **Temperature.** A separate routine-level test supplied fixed temperatures and simulated successful SMBus writes. At 20°C both profiles requested `0x0200`. At 25°C their initial requests differed as above. The boot tests used synthetic ADC samples, so these temperatures apply only to the separate test.
-- **External flash.** All 12 runs emitted `D8 02 00 00` on simulated SPI. The [Macronix command table](https://www.macronix.com/Lists/DataSheet/Attachments/8978/MX25V8035F%2C%202.5V%2C%208Mb%2C%20v1.1.pdf#page=17) identifies a 64 KiB erase request covering the telemetry block at `0x020000`. The emulator recorded the command without changing the U7 dump. This trace cannot establish whether a physical erase completed.
-- **Remaining questions.** The experiment explains the LED branch. It does not establish what originally produced 238, prove a battery cycle count, explain the separate 6% display rule, or validate real charging, cutoff or thermal safety.
+I counted entries into `main()` at `0x23B20` and visits to `0x23B66` inside the loop. I stopped each run on the 48th visit. **All 12 runs entered `main()` exactly once**, including the runs that played the three colors. I checked the code and the first journal word afterward. Both still matched the bytes I started with in every run.
 
-[Download the 12-run results](emulation-runs.csv). Blank register fields indicate omitted requests. The LED column lists table pointers. The final column records whether the U7 erase command appeared anywhere during that run.
+## What else I found
 
-Application SHA-256 for firmware 406  
+### Skipping a write and turning off the charger are different things
+
+I saw writes to `0x12` and `0x3F` on both paths. When the requests to `0x15` and `0x14` disappeared, I still had no way to tell how much current would flow on the real board. The [TI charger datasheet](https://www.ti.com/lit/ds/symlink/bq24725a.pdf#page=23) describes a separate control for charge inhibition.
+
+### The model byte changed the current request
+
+I compared the two blank-journal runs. With the model byte erased, the firmware picked profile 2400 and requested `0x0480`. With my mug’s original `0xCD`, it picked profile 3050 and requested `0x0600`. Both sent `0x2060` to the voltage register.
+
+I also tested the charger routine on its own with fixed temperatures and simulated successful SMBus writes. At 20°C both profiles sent `0x0200` to the current register. At 25°C I got the two different requests above. I kept that test separate because the 12 full boots used synthetic ADC samples.
+
+### The firmware tried to erase the same logs I’d used
+
+I saw `D8 02 00 00` on the simulated SPI bus during every boot. I looked it up in the [Macronix command table](https://www.macronix.com/Lists/DataSheet/Attachments/8978/MX25V8035F%2C%202.5V%2C%208Mb%2C%20v1.1.pdf#page=17). It asks U7 to erase 64 KiB starting at `0x020000`, right where I found those six records. I logged the command and kept my dump intact. I couldn’t tell from the trace whether the physical chip ever completed that erase.
+
+## What I still don’t know
+
+I can explain how the firmware picked the three colors. I can’t say what put 238 in my logs, whether it counts battery cycles, or why the app showed exactly 6%. I also couldn’t test actual charging, cutoff, or thermal safety in the emulator.
+
+## My test data
+
+[All 12 runs are in this CSV](emulation-runs.csv). I left the register field blank whenever the firmware skipped a request. The LED column lists the color table pointers. A `1` in the last column means I saw the U7 erase command at least once during that boot.
+
+SHA-256 of my copy of the Ember 406 application
+
 `d6065c282d46c4685bdf6142dea78514eee15d7fd49a7bd8726ca8553380e873`
