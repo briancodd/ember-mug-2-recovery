@@ -1,13 +1,10 @@
 # Ember Mug 2 Resurrection
-## tldr - soldered leads to ember pcb and codex figured out how to create/upload the firmware without the "dont charge" flag set in memory
-## everything after this summary is basically ai slop generated documentation, but there is great info! 
+tldr: soldered leads to ember pcb and codex figured out how to create/upload the firmware without the "dont charge" flag set in memory
 
-## summary: 
-
+```
   -Ember mug 2 sat unused/uncharged for over a year. 
   -It wouldn't charge on the coaster or show any signs of life. no button press combo would wake it up or reset it (just cycled yellow - green - red)
-  -Tried a known good coaster and no change.
-  
+  -Tried a known good coaster and no change. 
   -Opened the mug with wrench straps and tore down everything i could
   -got a replacement battery pack to try, put everything back together
   -it would charge on the coaster briefly, and even pair, but it would not charge above 6%. it would glow red showing that it was charging, until it 6%, and the yellow -> green -> red sequence would resume (and stuck at 6%)
@@ -24,13 +21,11 @@
   
   notes:
   -there are some screwy things that warrant more investigation. for example, long pressing the button doesn't get to factory reset anymore. 
-
-  
-
+  ```
 
 
 
-# the rest of the docs are all AI generated/written - ignore any weirdness
+# the rest of the docs are all AI generated/written - excuse any weirdness
 
 ## Ember Mug 2 charging failure and firmware analysis
 
