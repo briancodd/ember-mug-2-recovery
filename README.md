@@ -1,4 +1,38 @@
-# Ember Mug 2 charging failure and firmware analysis
+# Ember Mug 2 Resurrection
+## tldr - soldered leads to ember pcb and codex figured out how to create/upload the firmware without the "dont charge" flag set in memory
+## everything after this summary is basically ai slop generated documentation, but there is great info! 
+
+## summary: 
+
+  -Ember mug 2 sat unused/uncharged for over a year. 
+  -It wouldn't charge on the coaster or show any signs of life. no button press combo would wake it up or reset it (just cycled yellow - green - red)
+  -Tried a known good coaster and no change.
+  
+  -Opened the mug with wrench straps and tore down everything i could
+  -got a replacement battery pack to try, put everything back together
+  -it would charge on the coaster briefly, and even pair, but it would not charge above 6%. it would glow red showing that it was charging, until it 6%, and the yellow -> green -> red sequence would resume (and stuck at 6%)
+  
+  -took it apart again
+  -brought Codex into the mix and began deeper investigation
+  -connected clip to u7 and dumped the flash to analyze 
+  -found the original untouched firmware and 6 telemetry records
+  -codex started emulating the mug using the circuit board's public data sheets and playing with the firmware until it figured out how the yellow - green - red sequence gets triggered and how to clear it
+  -then it made a firmware image with that part of the memory cleared out, and it loaded the new firmware it created onto the mug
+  -this fixed pairing and charging, but it showed a white mug (not the ceramic)
+  -codex realized it used the base default model number in the firmware instead of my model number and created a new firmware. This worked!!
+  -it charges and pairs and works in the app now!
+  
+  notes:
+  -there are some screwy things that warrant more investigation. for example, long pressing the button doesn't get to factory reset anymore. 
+
+  
+
+
+
+
+# the rest of the docs are all AI generated/written - ignore any weirdness
+
+## Ember Mug 2 charging failure and firmware analysis
 
 My 14 oz Sandstone Ember Mug 2 was practically new. I’d used it a few dozen times and then left it uncharged for over a year. A dead battery would’ve made sense. What I couldn’t explain was why it still flashed yellow, green, red with a brand-new battery and a known-good coaster.
 
