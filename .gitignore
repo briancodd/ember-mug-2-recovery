@@ -1,0 +1,8 @@
+# Keep firmware, archives, device readbacks and local tooling out of commits.
+*
+!*/
+!*.md
+!/.gitignore
+!/data/*.csv
+!/replay/*.py
+!/check_results.py

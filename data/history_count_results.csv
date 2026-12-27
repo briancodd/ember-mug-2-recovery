@@ -1,0 +1,5 @@
+starting_low,short_low,short_high,short_warning,long_low,long_high,long_warning,timeout_low,disconnect_low,disconnect_high
+0,1,59,0,1,238,1,1,2,240
+24,25,59,0,25,238,1,25,26,240
+36,37,59,0,37,238,1,37,38,240
+368,369,59,0,369,238,1,369,370,240

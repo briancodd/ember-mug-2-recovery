@@ -1,0 +1,14 @@
+trial,off_steps,start_mV,end_mV,active_steps,correction,prior_count,prior_high,end_state,append,count,high,warning
+off only low voltage,20000,5900,5900,0,0,0,0,3,0,0,0,0
+low start short,0,5900,7600,720,0,0,0,3,1,1,59,0
+off then short,20000,5900,7600,720,0,0,0,3,1,1,59,0
+off then long,20000,5900,7600,2857,0,0,0,3,1,1,238,1
+gain 700,0,6900,7600,2857,0,0,0,3,0,0,0,0
+gain 701,0,6899,7600,2857,0,0,0,3,1,1,238,1
+low start long,0,5900,7600,2857,0,0,0,3,1,1,238,1
+higher start long,0,6750,7600,2857,0,0,0,3,1,1,238,1
+long insufficient gain,0,7000,7600,2857,0,0,0,3,0,0,0,0
+long with correction,0,5900,7600,2857,3,0,0,3,1,1,235,0
+timeout,0,5900,7600,2881,0,0,0,2,1,1,240,1
+timeout with correction,0,5900,7600,2881,2,0,0,2,1,1,238,1
+prior 368 events,0,5900,7600,2857,0,368,0,3,1,369,238,1

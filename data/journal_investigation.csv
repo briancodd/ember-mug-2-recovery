@@ -1,0 +1,38 @@
+case,count,upper,writes,erases,yellow_green_red,voltage_requests,current_requests,detail
+empty page,0,0,0,0,0,0,0,
+1000 off-coaster monitor calls,0,0,0,0,0,0,0,
+500 placements constant voltage,0,0,0,0,0,500,500,
+500 small swings,0,0,0,0,0,500,500,6741 to 6769 mV. 
+500 failed setup attempts,0,0,0,0,0,0,0,6741 to 6769 mV. 
+500 reconnects during warning,369,238,0,0,500,0,0,6741 to 6769 mV. 
+large swing while setup fails,1,0,1,0,0,0,0,5898 to 6769 mV. 
+large swing during warning,370,238,1,0,1,0,0,5898 to 6769 mV. 
+same swing repeated 369 times,369,0,369,1,0,0,0,5898 to 6769 mV. Synthetic repetition. No real charging modeled.
+invalid initial sample with empty cache,1,0,1,0,0,1,1,0 to 6769 mV. 
+invalid initial sample with valid cache,0,0,0,0,0,1,1,
+300 consecutive warning calls,369,238,0,0,300,0,0,
+100 simulated restarts with adapter present,0,0,0,0,0,100,100,
+one connection reaching state 2 then removal,2,0,2,0,0,4,4,Synthetic current and voltage
+direct writer 1,1,60,1,0,0,0,0,"Forced writer calls, not uses"
+direct writer 255,255,60,255,0,0,0,0,"Forced writer calls, not uses"
+direct writer 256,256,60,256,0,0,0,0,"Forced writer calls, not uses"
+direct writer 257,257,60,257,1,0,0,0,"Forced writer calls, not uses"
+direct writer 369,369,60,369,1,0,0,0,"Forced writer calls, not uses"
+timeout with 0 cooler calls then removal and reconnect,2,240,2,0,1,2882,2882,
+timeout with 36 cooler calls then removal and reconnect,2,238,2,0,1,2882,2882,
+interruption before append,48,110,0,0,0,1,1,Synthetic initial page
+completed append,49,110,0,0,0,1,1,Synthetic initial page
+erased gap before supplied word,48,110,0,0,0,1,1,Synthetic initial page
+partly populated last slot,49,65535,0,0,0,1,1,Synthetic initial page
+constructed incomplete write,369,238,0,0,1,0,0,Synthetic initial page
+interruption after whole page erase,0,0,0,0,0,1,1,Synthetic initial page
+one nonzero first slot,369,238,0,0,1,0,0,Synthetic initial page
+one-bit change to upper only,369,238,0,0,1,0,0,Requires count 369 already
+removal 8120 mV gain 700 mV,0,0,0,0,0,0,0,After sampling
+removal 8120 mV gain 701 mV,1,0,1,0,0,0,0,After sampling
+removal 8121 mV gain 400 mV,0,0,0,0,0,0,0,After sampling
+removal 8121 mV gain 401 mV,1,0,1,0,0,0,0,After sampling
+49th slot with three selected bits left high,369,238,0,0,1,0,0,Deliberate synthetic injection. No probability implied.
+0 forced swings then one timeout,2,238,2,0,1,2882,2882,Empty initial journal. Synthetic inputs.
+36 forced swings then one timeout,38,238,38,0,1,2882,2882,Empty initial journal. Synthetic inputs.
+367 forced swings then one timeout,369,238,369,1,1,2882,2882,Empty initial journal. Synthetic inputs.
