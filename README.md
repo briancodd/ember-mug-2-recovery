@@ -1,61 +1,61 @@
-# Why my Ember Mug 2 flashed yellow → green → red
+# Ember Mug 2 charging failure and firmware analysis
 
-**14 oz Sandstone · PCBA-1000077 · Firmware 406 · One mug**
+My 14 oz Sandstone Ember Mug 2 was practically new. I’d used it a few dozen times and then left it uncharged for over a year. A dead battery would’ve made sense. What I couldn’t explain was why it still flashed yellow, green, red with a brand-new battery and a known-good coaster.
 
-I’d used this mug a few dozen times, then left it uncharged for over a year. The moment I put it back on the coaster, the light started cycling yellow, green, red. It kept doing that overnight. My phone couldn’t find it, and holding the button never got me through a factory reset.
+Ember support called it a firmware loop and offered to replace it. I wanted to know what was actually failing. This is what I found on board `PCBA-1000077` running firmware 406.
 
-A new battery got me back into pairing mode. That’s when the app first showed **6%**. It never got past that number with the battery swap alone. The same three colors kept repeating, even on a known-good coaster.
+## What happened
 
-**I got the mug back to an indicated 100% and used it for coffee.** Bluetooth is still unreliable and the factory reset sequence still fails.
+With the original battery, the lights started cycling **as soon as I put it on the charger**. I left it there overnight. Same thing in the morning. It never became discoverable, and holding down the button on the bottom never got me through a factory reset.
 
-The most revealing experiment happened on my computer. I recovered the mug’s application from a second flash chip and got it to request those exact colors. The clue was four bytes at the end of three battery records.
+I couldn’t get it into pairing mode until I replaced the battery. Once it paired, the app showed 6% and it wouldn’t go any higher.
 
-[The 12 boot tests](EMULATION.md) · [How the history works](HISTORY.md) · [What the recovery changed](RECOVERY.md) · [Bluetooth and reset](BLUETOOTH.md)
+I pulled the Ember application off the external flash chip (U7) and rebuilt the controller image around it. It got to 8% before I even corrected the model setting. The app eventually showed 100% and the mug heats coffee again.
 
-## The four bytes
+I still have to forget it and re-pair it fairly often, usually when I take it off the charger. A long press goes blue, then my custom color, then dark. It never gets to blinking red.
 
-Each battery record ended in `01 71 00 EE`. The code that writes those records helped me decode two numbers, **369** and **238**. I tested each separately in an emulator. I kept the mug model and the simulated sensor readings the same.
+## What triggered the three colors in firmware 406
 
-| Lower field | Upper field | What the application requested in the emulator |
-| ---: | ---: | --- |
-| 0 | 0 | Voltage and current settings |
-| 369 | 0 | A lower voltage setting and the same current setting |
-| 0 | 238 | Yellow → green → red. Both settings skipped |
-| 369 | 238 | Yellow → green → red. Both settings skipped |
+Three battery records on U7 ended in the same four bytes, `01 71 00 EE`. The firmware stores two values there, 369 and 238. I ran the original application in an emulator and changed one value at a time.
 
-**238 alone reproduced the warning.** The firmware kept running through its main loop in all 12 simulated boots. That matters because Ember support had described a firmware loop and offered a replacement. The lights alone can’t tell us whether the processor was restarting.
+| Lower field | Upper field | Voltage request | Current request | Yellow → green → red |
+| ---: | ---: | --- | --- | --- |
+| 0 | 0 | `0x2060` | `0x0600` | No |
+| 369 | 0 | `0x2000` | `0x0600` | No |
+| 0 | 238 | Skipped | Skipped | Yes |
+| 369 | 238 | Skipped | Skipped | Yes |
 
-I then tried each upper value from 235 through 241. The pattern appeared at **236–240**. At 241 the ordinary requests returned. The writer I traced accepts new values only up to 240 and keeps the larger valid value. That could explain why a shorter charge or a battery swap wouldn’t make the warning go away. [Inspect the register requests for all 12 boots](data/emulation-runs.csv).
+**238 was enough to reproduce it.** The charging routine requests all three colors and returns before it sends the usual voltage and current settings. In all 12 simulated boots the application entered its main function once and ran through the loop 48 times.
 
-## What happened to the mug
+The part I’d like Ember to explain is how the mug is supposed to recover. Values 236 through 240 trigger the warning. The code that updates this field keeps the highest valid value it’s seen, and the highest value it accepts is 240. Once it gets into that range, I haven’t found a way for a normal charge to get it back out.
 
-| Stage | What I observed |
-| --- | --- |
-| Original battery after storage | Immediate flashing, no discovery, no confirmed reset. I couldn’t verify a battery percentage at this point. |
-| Replacement battery | Pairing became possible. The app and Bluetooth readings showed 6%. A red blink during one hold didn’t establish a complete reset. |
-| After rebuilding the internal firmware image | The app showed **8%** before I restored the model setting. It pictured a white mug. |
-| After restoring the Sandstone model byte | I paired it with my Pixel 10, saw **100%** and used it for coffee. |
-| Since then | I often have to forget and re-pair the mug, especially after lifting it off the coaster. A long press goes blue → my custom color → dark. The serial and version displays are wrong. |
+[Charger register traces](EMULATION.md) · [All 12 simulated boots](data/emulation-runs.csv)
 
-The Ember application matched the external copy byte for byte. **The rest of the device changed.** Read protection prevented a backup of the original internal flash. The recovery replaced the Nordic system software, started with blank charge history and lost the factory bootloader and some device data. I can’t isolate which change got the mug past 6%.
+## Is there a cutoff after so many uses?
+
+I got the warning on the first recorded charge in the emulator with an empty history. The upper number appears to track the longest adjusted charge time. The lower number can increment once during a charge and again when you take the mug off the coaster.
+
+I still have no good explanation for 369 on a mug I’d barely used. I also don’t know when it recorded 238. The lights were already cycling before I left it on the charger overnight.
+
+I can’t make a case for planned obsolescence from one mug. I would like to know what that limit is protecting against and whether Ember has a service procedure for it.
+
+[What increments the count, what survives a restart and what I tried to rule out](HISTORY.md)
+
+## What changed during recovery
+
+The Ember application I put back matches the copy on U7 byte for byte. The Nordic controller was read-protected, so I couldn’t save the original internal flash. I changed the system software and started with blank charge history at the same time. I can’t isolate which change got it past 6%.
 
 > [!WARNING]
-> This is a case study. Erasing the controller permanently cost me factory data. The model and history fields affect the charging requests. I haven’t verified actual current, cell balance, charge termination or thermal protection on the rebuilt mug. The 100% display establishes only what the app reported.
+> Erasing the controller cost me the factory bootloader and configuration data. The serial and version now display incorrectly. The model setting and charge history both affect what the firmware asks the charger to do. I haven’t verified actual current, cell balance, charge termination or thermal protection. The 100% reading came from the app.
 
-## Was this planned obsolescence?
+[Board, memory map and recovery](RECOVERY.md) · [Bluetooth disconnects and factory reset](BLUETOOTH.md)
 
-I found no evidence of a cutoff after a fixed number of uses. The strongest clue is that **a simulated long charge produced the warning on the first recorded event**. The upper field behaves like the longest adjusted charge duration seen so far. The lower field can advance twice during a single placement. I still can’t reconcile 369 with the mug’s light use.
+## Comparing other mugs
 
-The warning started immediately, so that night’s long charge couldn’t have caused the first flashes. I don’t know when the recorded 238 was written, whether the original internal history still matched the records, or why Ember chose that range. [See the storage tests and alternative explanations](HISTORY.md).
+If yours sat unused for a long time, I’d like to know what it did the first time you put it back on the charger. A working Mug 2 of the same revision would be just as useful for comparison. If yours drops Bluetooth when you pick it up, does it keep heating?
 
-## Help compare another mug
+[Open an issue](https://github.com/briancodd/ember-mug-2-reverse-engineering/issues/new?template=mug-observation.md) with what you’ve already observed. You don’t need to take anything apart. Please keep serial numbers, Bluetooth addresses, raw logs and firmware out of the issue.
 
-I’m looking for reports from **both working and affected Mug 2 owners**, especially after long storage. Did the colors start immediately? Could your phone find the mug? If it disconnected when lifted, did it keep heating, and did putting it back restore the connection?
+## Test data
 
-[Use the observation template](.github/ISSUE_TEMPLATE/mug-observation.md) to open an issue. Ordinary observations are useful. No need to open the mug, reset it or deliberately drain the battery. Please leave out serial numbers, Bluetooth addresses, raw logs and firmware.
-
-## Check the evidence
-
-Run `python3 check_results.py` from this directory to check the comparisons against the [seven CSV files](data/README.md). This uses the Python standard library and needs no mug or firmware. The [optional offline experiments](replay/README.md) can rerun four tables with a matching, independently obtained application image.
-
-This independent investigation covers one board and one application version. The repository contains no firmware, recovery image, device credentials or raw memory dumps.
+Run `python3 check_results.py` to check the comparisons against the [published CSVs](data/README.md). If you already have the matching application, you can [replay four experiments](replay/README.md). I’ve left the firmware, recovery image and raw dumps out of the repo.

@@ -1,30 +1,30 @@
 ---
-name: Mug 2 observation
-about: Compare a working mug or report a charging, pairing or reset symptom
+name: Ember Mug 2 comparison
+about: Report a charging, Bluetooth or reset issue, or compare a working mug
 title: "[Mug 2] "
 ---
 
-Please describe what you already observed. Leave unknowns blank. No need to open the mug, reset it, exhaust the battery or change a working pairing.
+I’m trying to compare what different Mug 2 units do after sitting unused and when they come off the charger. Reports from working mugs help too.
 
-**Privacy** — Please omit serial numbers, Bluetooth addresses, account details and raw logs. Do not attach firmware, memory dumps or pairing data.
+Fill in what you know. No need to open the mug, drain it, reset it or delete a pairing. Please leave out serial numbers, Bluetooth addresses, account details, raw logs, firmware and memory dumps.
 
-### Mug and history
+### Which mug?
 
-- Size, finish, firmware and board revision if already known
-- Original or replacement battery and any prior repair
-- Approximate use and longest period off the coaster
-- Working normally or showing a problem
+- Size, finish and firmware version, if known
+- Board revision, if you already know it
+- Original battery or replacement, and any repairs
+- Roughly how much use it’s had and how long it sat uncharged
 
-### What happened, in order
+### What happened when you put it on the charger?
 
-- First light sequence on the coaster and how soon it began
-- Whether the phone could find the mug then
-- First battery percentage actually visible, and when
-- If you already tried a reset, colors during the hold and after release
+- What did the light do, and how soon did it start?
+- Could your phone find the mug at that point?
+- When did you first get a battery reading? What was it?
+- If you already tried a reset, what colors did you see while holding the button and after releasing it?
 
-### If the phone lost contact
+### If Bluetooth dropped
 
-- Phone model, OS and Ember app version
-- Time between lifting and disconnecting, and any battery percentage change
-- Whether the mug kept heating
-- Whether it reconnected on its own, after returning to the coaster or only after re-pairing
+- Phone, OS and Ember app version
+- How long after lifting the mug did it disconnect?
+- Did the battery reading change? Did it keep heating?
+- What got it connected again?

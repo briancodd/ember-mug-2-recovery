@@ -1,8 +1,10 @@
-# Board notes and what changed during recovery
+# Ember Mug 2 board and firmware recovery
 
-[Back to the case study](README.md) · [Emulation](EMULATION.md) · [Remaining faults](BLUETOOTH.md)
+[Overview](README.md) · [Charger tests](EMULATION.md) · [Bluetooth and reset](BLUETOOTH.md)
 
-The most important limitation is that I changed several things at once. I recovered the Ember application from external storage. I never got a complete copy of the factory system. These notes describe the evidence I kept and the data I lost.
+I got the mug past 6% without changing a byte of Ember’s application. I did replace the Nordic system software and start with an empty charge history. I made both changes in the same rebuild, so I can’t separate their effects.
+
+The part I couldn’t recover was the original internal flash. The nRF51822 was read-protected. U7 had a complete copy of the application, but it didn’t have the factory bootloader, the live charge history or all the factory settings.
 
 ## Hardware
 
@@ -17,7 +19,7 @@ The most important limitation is that I changed several things at once. I recove
 | Replacement pack | Cameron Sino CS-EMB200SL, 2S1P, 7.4 V nominal, 3,500 mAh, 25.90 Wh |
 | Debugger | SEGGER J-Link EDU Mini and Adafruit SWD breakout |
 
-I compared the application and debugger observations with [Nordic’s QFN48 pinout](https://cdn.sparkfun.com/datasheets/Wireless/Bluetooth/nRF51822_PS%20v3.1.pdf#page=11). I haven’t traced every PCB connection. The analog assignments remain provisional.
+I checked the pin assignments against [Nordic’s QFN48 pinout](https://cdn.sparkfun.com/datasheets/Wireless/Bluetooth/nRF51822_PS%20v3.1.pdf#page=11). I haven’t verified every connection on the board, particularly the analog inputs.
 
 | Signal | GPIO or function | QFN48 pin | Evidence |
 | --- | --- | ---: | --- |
@@ -33,7 +35,7 @@ The bus descriptor at `0x30CA4` selects TWI1 at `0x40004000`. The frequency word
 
 ## External flash before recovery
 
-Two reads of U7 matched. I worked on a copy. CRC-16 with polynomial `0x1021` and initial value `0xFFFF` gave `0x807C` for the first eight header bytes and `0x1CA0` for the application.
+I read U7 twice and compared the dumps. They matched. CRC-16 with polynomial `0x1021` and initial value `0xFFFF` gave `0x807C` for the first eight header bytes and `0x1CA0` for the application.
 
 | U7 offset, inclusive | Finding |
 | --- | --- |
@@ -43,11 +45,11 @@ Two reads of U7 matched. I worked on a copy. CRC-16 with polynomial `0x1021` and
 | `0x020000–0x020065` | Six records. Each starts with one length byte, followed by 8, 24, 24, 8, 8 or 24 bytes respectively. |
 | `0x020066–0x0FFFFF` | All bytes read `FF`. |
 
-The longer records are the source of the [two history fields](HISTORY.md). The image starts ten bytes into the chip. Its SHA-256 is `d6065c282d46c4685bdf6142dea78514eee15d7fd49a7bd8726ca8553380e873`.
+The three 24-byte records contain the [charge history values](HISTORY.md). The SHA-256 of the application alone, starting at offset ten, is `d6065c282d46c4685bdf6142dea78514eee15d7fd49a7bd8726ca8553380e873`.
 
-## Internal flash after the erase
+## Reconstructed internal flash
 
-Read protection blocked the internal backup. I tried a Bluetooth request with selector `0x1B` and received ATT error `0x03`. I never confirmed a way to read or clear the journal over Bluetooth. When I erased the controller, I lost the original journal, bootloader and factory configuration.
+Before erasing anything, I tried reading the journal over Bluetooth. The request using selector `0x1B` came back with ATT error `0x03` (Write Not Permitted). I never established whether the request was complete or whether the journal could be read or cleared over Bluetooth.
 
 | Internal address, inclusive | Contents before first boot |
 | --- | --- |
@@ -60,15 +62,15 @@ Read protection blocked the internal backup. I tried a Bluetooth request with se
 | `0x33400–0x34BFF` | Configuration area. Only the page at `0x34400` contained initial data. |
 | `0x34C00–0x3FFFF` | Erased |
 
-This is how the image looked before the first boot. The application wrote to other data pages once it started. User information configuration registers (UICR) have their own address space.
+Both initial readbacks matched this image. The application populated additional pages after boot. The user information configuration registers (UICR) are in a separate address space. I don’t know which Nordic stack shipped on this board.
 
-The readbacks matched the reconstructed image. The original system stack version is unknown. The missing factory bootloader leaves future firmware updates unverified.
+## The model setting also changes the charging current request
 
-## Why the app showed a white mug
+I had the body ribbon disconnected on the bench. Once I reconnected it, the device at I²C address `0x48` responded again. The app showed a white mug at 8%. Mine is Sandstone.
 
-Reconnecting the body ribbon restored a response from the device at I²C address `0x48`. That solved a bench startup problem. I then saw 8% in the app while the model was still wrong.
+The order matters here. The mug had already passed 6% before I touched the model byte.
 
-The erased model field selected `0x02`. My pre-erase Bluetooth advertisement contained `0xCD`. Comparing the readbacks around the correction showed a single byte changed at `0x100010D2`, from `FF` to `CD`. All 256 KiB of internal flash matched, as did the other 255 bytes of UICR. The model changes the charge profile as well as the mug picture.
+The erased model field selected `0x02`. My pre-erase Bluetooth advertisement contained `0xCD`. Comparing the readbacks around the correction showed a single byte changed at `0x100010D2`, from `FF` to `CD`. All 256 KiB of internal flash matched, as did the other 255 bytes of UICR. I compared the two profiles with the same empty history and temperature.
 
 | Model in the application | Profile | Current request at 25°C | Voltage request with empty history |
 | --- | ---: | --- | --- |
@@ -77,10 +79,10 @@ The erased model field selected `0x02`. My pre-erase Bluetooth advertisement con
 
 I kept the raw register words because I couldn’t verify the current sense resistance or measure actual pack current. The apparent chip marking and register layout fit the [TI BQ24725A datasheet](https://www.ti.com/lit/ds/symlink/bq24725a.pdf). That identification is provisional.
 
-## What the erase left behind
+## Missing factory data
 
 - **Firmware version.** The original Bluetooth value was 406. The recovered code reads a version field at `0x3FC18`. The readback contains `0xFFFF` there, consistent with the new display of 65535 even though the application bytes match. The separate −1 suffix appeared before recovery too. Its meaning remains unclear.
 - **Serial display.** The application copies 12 bytes from a factory field at `0x100010A4`. Those bytes were erased, consistent with repeated ÿ characters. A pre-erase capture has a plausible value, but I haven't verified it against the physical label.
 - **Charge history.** The page was erased in the recovery image and still read blank at the last bench check with the battery disconnected. I have no corresponding read of the original page or of its current contents.
 
-I wouldn’t use this image as a repair recipe for a second mug. Even a successful boot leaves important questions about calibration, charging behavior, device identity and future updates.
+I haven’t verified factory calibration or future firmware updates without the original bootloader. I also haven’t measured cell balance, charge termination or thermal protection on this rebuild. I wouldn’t flash this image onto another mug.

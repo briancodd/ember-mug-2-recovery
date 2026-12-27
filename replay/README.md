@@ -1,12 +1,12 @@
-# Optional offline replay
+# Running the firmware tests offline
 
-[Case study](../README.md) · [Results and column meanings](../data/README.md)
+[Overview](../README.md) · [Results and column meanings](../data/README.md)
 
-For a quick review without any device files, run `python3 check_results.py` at the repository root.
+To check the numbers in the CSVs, run `python3 check_results.py` from the repo root. That only requires Python.
 
-The scripts here run selected ARM routines using Unicorn. They have no hardware interface. If you already have a matching local Ember application, you can reproduce four CSVs. Keep that file outside the repository. The loader checks the 104,720-byte size and [exact application hash](../RECOVERY.md) before using any hard-coded addresses. The scripts require Python assertions.
+To rerun the four experiments below, you’ll need the same Ember application I used. The scripts run selected ARM routines in Unicorn without connecting to a mug. Keep the application file outside the repo. The loader checks the 104,720-byte size and [exact application hash](../RECOVERY.md) before using any hard-coded addresses. The scripts require Python assertions.
 
-From the repository root on macOS or Linux, with Python 3.12 available through `uv`, set the path to your own file and run the following commands.
+I used Python 3.12 and `uv`. From the repo root on macOS or Linux, replace the example path with the path to your file.
 
 ```sh
 export EMBER_APPLICATION=/absolute/path/to/application.bin
@@ -24,11 +24,11 @@ replay_table button_check button_check
 
 A matching table produces no diff. The storage experiment prints a separate status message on standard error. The count experiment imports it and runs its checks again.
 
-| Script | Boundaries |
+| Script | What it tests |
 | --- | --- |
 | [Storage](storage_history_test.py) | Synthetic voltage ramps, temperatures and correction values. Captures the candidate history word before storage. |
 | [Counts](history_count_check.py) | Same model. Assumes successful persistence between timeout and removal. |
-| [Journal](journal_investigation.py) | Runs the scanner, writer, serializer and charger decisions. Simulates flash completion and sensor readings. The private U7 dump parsing step has been removed. |
+| [Journal](journal_investigation.py) | Runs the scanner, writer, serializer and charger decisions. Simulates flash completion and sensor readings. I left out the step that reads my private U7 dump. |
 | [Button](button_check.py) | Supplies input edges and timer expirations. Stops at restart requests and records requests to the LED and pairing routines. |
 
-These experiments cannot establish actual pack current, battery chemistry, radio behavior or precise elapsed time. The [boot experiment](../EMULATION.md) and [Bluetooth follow-ups](../BLUETOOTH.md) include additional firmware and state dependencies. Only their results and methods are included here.
+These tests cover software decisions. They don’t measure pack current, cell behavior, radio traffic or elapsed time on the board. The [boot experiment](../EMULATION.md) and [Bluetooth follow-ups](../BLUETOOTH.md) include additional firmware and state dependencies. Only their results and methods are included here.
