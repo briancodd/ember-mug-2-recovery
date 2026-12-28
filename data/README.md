@@ -2,7 +2,7 @@
 
 [Overview](../README.md) · [Replay four experiments](../replay/README.md)
 
-I saved 806 rows across seven CSV files. Some rows cover a single branch decision. Others cover hundreds of calls. All of them come from simulations of firmware recovered from one board, so you can’t use the totals to estimate a failure rate.
+Run `python3 check_results.py` from the repo root to check selected comparisons. The 806 rows cover simulations from one mug. Each row can represent multiple calls.
 
 | File | Rows | What to look for |
 | --- | ---: | --- |
@@ -16,4 +16,4 @@ I saved 806 rows across seven CSV files. Some rows cover a single branch decisio
 
 Across tables, `adv0` means open connection requests and `adv2` means filtered connections. `disconnect_13` is a requested disconnect with reason `0x13`. `0x74` and `0x75` are retained restart markers. Neither proves a factory reset. Modes 0 and 4 are numeric application states. Their physical meanings remain uncertain.
 
-Run `python3 check_results.py` at the repository root to check selected claims against these tables. It only reads CSVs. The boot, reset and coaster experiments used local system images or device readbacks that aren’t distributed.
+The boot, reset and coaster tests used system images or device readbacks that aren’t included.

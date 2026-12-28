@@ -2,11 +2,9 @@
 
 [Overview](../README.md) · [Results and column meanings](../data/README.md)
 
-To check the numbers in the CSVs, run `python3 check_results.py` from the repo root. That only requires Python.
+These four scripts run ARM routines in Unicorn without a mug. Keep the [firmware 406 application](../RECOVERY.md#external-flash-before-recovery) outside the repo. The loader checks its size and SHA-256. Leave Python assertions enabled.
 
-To rerun the four experiments below, you’ll need the same Ember application I used. The scripts run selected ARM routines in Unicorn without connecting to a mug. Keep the application file outside the repo. The loader checks the 104,720-byte size and [exact application hash](../RECOVERY.md) before using any hard-coded addresses. The scripts require Python assertions.
-
-I used Python 3.12 and `uv`. From the repo root on macOS or Linux, replace the example path with the path to your file.
+From the repo root on macOS or Linux, set the path to your application file and run with `uv`.
 
 ```sh
 export EMBER_APPLICATION=/absolute/path/to/application.bin
@@ -28,7 +26,7 @@ A matching table produces no diff. The storage experiment prints a separate stat
 | --- | --- |
 | [Storage](storage_history_test.py) | Synthetic voltage ramps, temperatures and correction values. Captures the candidate history word before storage. |
 | [Counts](history_count_check.py) | Same model. Assumes successful persistence between timeout and removal. |
-| [Journal](journal_investigation.py) | Runs the scanner, writer, serializer and charger decisions. Simulates flash completion and sensor readings. I left out the step that reads my private U7 dump. |
+| [Journal](journal_investigation.py) | Runs the scanner, writer, serializer and charger decisions. Simulates flash completion and sensor readings. Excludes the private U7 dump. |
 | [Button](button_check.py) | Supplies input edges and timer expirations. Stops at restart requests and records requests to the LED and pairing routines. |
 
-These tests cover software decisions. They don’t measure pack current, cell behavior, radio traffic or elapsed time on the board. The [boot experiment](../EMULATION.md) and [Bluetooth follow-ups](../BLUETOOTH.md) include additional firmware and state dependencies. Only their results and methods are included here.
+The [boot](../EMULATION.md), reset and coaster tests require additional device data. You can check all seven [result tables](../data/README.md) with `python3 check_results.py` without firmware.
