@@ -2,6 +2,8 @@
 
 ## overcoming the 6% charge ceiling and yellow -> green -> red led cycling
 
+### this is an overview, for a more detailed summary, see [this summary](SUMMARY.md) 
+
 I came across an Ember Mug 2 that sat uncharged for over a year. It wouldn't respond to any button presses or do anything other than cycle between yellow green and red. Leaving it on the coaster for hours did nothing. it just flashed yellow → green → red. Swapping to a known good coaster did nothing. Replacing the battery got it to actually start up and pair, but it STILL wouldn't charge on the coaster past 6%, and would keep the yellow/green/red cycle going.
 
 I opened it up with wrench straps and removed the main board. I clamped onto the U7 flash chip and let codex take over.
